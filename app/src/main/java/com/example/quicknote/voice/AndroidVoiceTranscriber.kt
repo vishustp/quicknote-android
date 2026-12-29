@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -38,6 +37,7 @@ class AndroidVoiceTranscriber @Inject constructor(
     private var speechRecognizer: SpeechRecognizer? = null
     private var keepListening = false
     private var latestRmsDb = 0f
+    private var activeLanguageTag: String = DictationLanguage.SYSTEM_DEFAULT_TAG
 
     override fun isOnDeviceAvailable(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -47,8 +47,9 @@ class AndroidVoiceTranscriber @Inject constructor(
         }
     }
 
-    override fun startListening() {
+    override fun startListening(languageTag: String) {
         runOnMain {
+            activeLanguageTag = languageTag
             keepListening = true
             startSessionInternal()
         }
@@ -110,7 +111,10 @@ class AndroidVoiceTranscriber @Inject constructor(
             )
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE,
+                DictationLanguage.resolveTag(activeLanguageTag)
+            )
         }
     }
 

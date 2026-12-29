@@ -7,7 +7,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.quicknote.data.local.InputMode
 import com.example.quicknote.data.local.NoteEntity
+import com.example.quicknote.data.preferences.DictationPreferences
 import com.example.quicknote.data.repository.NoteRepository
+import com.example.quicknote.voice.DictationLanguage
 import com.example.quicknote.voice.TranscriptMerger
 import com.example.quicknote.voice.VoiceError
 import com.example.quicknote.voice.VoiceState
@@ -28,7 +30,8 @@ import javax.inject.Inject
 class NoteEditorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: NoteRepository,
-    private val voiceTranscriber: VoiceTranscriber
+    private val voiceTranscriber: VoiceTranscriber,
+    private val dictationPreferences: DictationPreferences
 ) : ViewModel() {
 
     private val initialNoteId: Long = savedStateHandle.get<Long>("noteId") ?: 0L
@@ -39,7 +42,8 @@ class NoteEditorViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(
         NoteEditorUiState(
             noteId = initialNoteId,
-            isOnDeviceAvailable = voiceTranscriber.isOnDeviceAvailable()
+            isOnDeviceAvailable = voiceTranscriber.isOnDeviceAvailable(),
+            dictationLanguageTag = dictationPreferences.languageTag.value
         )
     )
     val uiState: StateFlow<NoteEditorUiState> = _uiState.asStateFlow()
@@ -47,6 +51,15 @@ class NoteEditorViewModel @Inject constructor(
     init {
         loadInitialNote()
         observeVoiceState()
+        observeLanguagePreference()
+    }
+
+    private fun observeLanguagePreference() {
+        viewModelScope.launch {
+            dictationPreferences.languageTag.collect { tag ->
+                _uiState.update { it.copy(dictationLanguageTag = tag) }
+            }
+        }
     }
 
     private fun loadInitialNote() {
@@ -204,6 +217,7 @@ class NoteEditorViewModel @Inject constructor(
     }
 
     fun startDictation() {
+        val languageTag = _uiState.value.dictationLanguageTag
         _uiState.update {
             it.copy(
                 voiceError = null,
@@ -211,7 +225,18 @@ class NoteEditorViewModel @Inject constructor(
                 isListening = true
             )
         }
-        voiceTranscriber.startListening()
+        voiceTranscriber.startListening(languageTag)
+    }
+
+    fun onLanguageSelected(tag: String) {
+        val normalized = DictationLanguage.findByTag(tag).tag
+        dictationPreferences.setLanguageTag(normalized)
+        val wasListening = _uiState.value.isListening
+        _uiState.update { it.copy(dictationLanguageTag = normalized) }
+        if (wasListening) {
+            voiceTranscriber.stopListening()
+            voiceTranscriber.startListening(normalized)
+        }
     }
 
     fun stopDictation() {

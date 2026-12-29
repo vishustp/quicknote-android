@@ -2,6 +2,7 @@ package com.example.quicknote.ui.editor
 
 import androidx.compose.ui.text.input.TextFieldValue
 import com.example.quicknote.data.local.InputMode
+import com.example.quicknote.voice.DictationLanguage
 import com.example.quicknote.voice.VoiceError
 
 data class NoteEditorUiState(
@@ -16,5 +17,6 @@ data class NoteEditorUiState(
     val voiceError: VoiceError? = null,
     val isPermissionPermanentlyDenied: Boolean = false,
     val isOnDeviceAvailable: Boolean = true,
+    val dictationLanguageTag: String = DictationLanguage.SYSTEM_DEFAULT_TAG,
     val isLoaded: Boolean = false
 )

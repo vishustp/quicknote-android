@@ -5,6 +5,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.SavedStateHandle
 import com.example.quicknote.data.local.InputMode
 import com.example.quicknote.data.local.NoteEntity
+import com.example.quicknote.fakes.FakeDictationPreferences
 import com.example.quicknote.fakes.FakeNoteRepository
 import com.example.quicknote.fakes.FakeVoiceTranscriber
 import com.example.quicknote.fakes.MainDispatcherRule
@@ -31,7 +32,8 @@ class NoteEditorViewModelTest {
     fun autoSavesAfter500msDebounce() = runTest {
         val repo = FakeNoteRepository()
         val voice = FakeVoiceTranscriber()
-        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice)
+        val prefs = FakeDictationPreferences()
+        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice, prefs)
         advanceUntilIdle()
 
         viewModel.onTitleChange("Meeting")
@@ -49,7 +51,8 @@ class NoteEditorViewModelTest {
     fun discardsUnsavedBlankDraftOnFlush() = runTest {
         val repo = FakeNoteRepository()
         val voice = FakeVoiceTranscriber()
-        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice)
+        val prefs = FakeDictationPreferences()
+        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice, prefs)
         advanceUntilIdle()
 
         viewModel.onTitleChange("   ")
@@ -66,7 +69,13 @@ class NoteEditorViewModelTest {
             listOf(NoteEntity(id = 1L, title = "Old", body = "Text", updatedAt = 10L))
         )
         val voice = FakeVoiceTranscriber()
-        val viewModel = NoteEditorViewModel(SavedStateHandle(mapOf("noteId" to 1L)), repo, voice)
+        val prefs = FakeDictationPreferences()
+        val viewModel = NoteEditorViewModel(
+            SavedStateHandle(mapOf("noteId" to 1L)),
+            repo,
+            voice,
+            prefs
+        )
         advanceUntilIdle()
 
         viewModel.onTitleChange("")
@@ -81,7 +90,8 @@ class NoteEditorViewModelTest {
     fun partialTranscriptDoesNotMutateBody() = runTest {
         val repo = FakeNoteRepository()
         val voice = FakeVoiceTranscriber()
-        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice)
+        val prefs = FakeDictationPreferences()
+        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice, prefs)
         advanceUntilIdle()
 
         viewModel.onBodyChange(TextFieldValue("Hello", selection = TextRange(5)))
@@ -97,7 +107,8 @@ class NoteEditorViewModelTest {
     fun finalResultCommitsAtCursorAndSetsMixedMode() = runTest {
         val repo = FakeNoteRepository()
         val voice = FakeVoiceTranscriber()
-        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice)
+        val prefs = FakeDictationPreferences()
+        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice, prefs)
         advanceUntilIdle()
 
         viewModel.onBodyChange(TextFieldValue("Hello world", selection = TextRange(5)))
@@ -114,7 +125,8 @@ class NoteEditorViewModelTest {
     fun ignoresRestartWhenStopped() = runTest {
         val repo = FakeNoteRepository()
         val voice = FakeVoiceTranscriber()
-        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice)
+        val prefs = FakeDictationPreferences()
+        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice, prefs)
         advanceUntilIdle()
 
         viewModel.startDictation()
@@ -130,27 +142,48 @@ class NoteEditorViewModelTest {
     fun flushSaveInvokesOnCompleteAfterPersist() = runTest {
         val repo = FakeNoteRepository()
         val voice = FakeVoiceTranscriber()
-        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice)
+        val prefs = FakeDictationPreferences()
+        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice, prefs)
         advanceUntilIdle()
 
         var callbackRan = false
-        var savedCountAtCallback = 0
         viewModel.onTitleChange("Saved on exit")
         viewModel.flushSave {
             callbackRan = true
         }
         advanceUntilIdle()
 
-        savedCountAtCallback = repo.observeNotes("").first().size
         assertTrue(callbackRan)
-        assertEquals(1, savedCountAtCallback)
+        assertEquals(1, repo.observeNotes("").first().size)
+    }
+
+    @Test
+    fun languageSelectionPersistsAndRestartsListening() = runTest {
+        val repo = FakeNoteRepository()
+        val voice = FakeVoiceTranscriber()
+        val prefs = FakeDictationPreferences()
+        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice, prefs)
+        advanceUntilIdle()
+
+        viewModel.startDictation()
+        assertEquals("", voice.lastLanguageTag)
+
+        viewModel.onLanguageSelected("hi-IN")
+        advanceUntilIdle()
+
+        assertEquals("hi-IN", prefs.languageTag.value)
+        assertEquals("hi-IN", viewModel.uiState.value.dictationLanguageTag)
+        assertEquals("hi-IN", voice.lastLanguageTag)
+        assertEquals(2, voice.startCalls)
+        assertEquals(1, voice.stopCalls)
     }
 
     @Test
     fun buildShareTextFormatsTitleAndBody() = runTest {
         val repo = FakeNoteRepository()
         val voice = FakeVoiceTranscriber()
-        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice)
+        val prefs = FakeDictationPreferences()
+        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice, prefs)
         advanceUntilIdle()
 
         viewModel.onTitleChange("Shopping")

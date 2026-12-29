@@ -1,5 +1,6 @@
 package com.example.quicknote.fakes
 
+import com.example.quicknote.voice.DictationLanguage
 import com.example.quicknote.voice.VoiceState
 import com.example.quicknote.voice.VoiceTranscriber
 import kotlinx.coroutines.flow.Flow
@@ -26,11 +27,14 @@ class FakeVoiceTranscriber(
         private set
     var stopCalls = 0
         private set
+    var lastLanguageTag: String? = null
+        private set
 
     override fun isOnDeviceAvailable(): Boolean = onDeviceAvailable
 
-    override fun startListening() {
+    override fun startListening(languageTag: String) {
         startCalls++
+        lastLanguageTag = languageTag
         _state.value = VoiceState.Listening()
     }
 

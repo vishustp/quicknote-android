@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import com.example.quicknote.data.local.AppDatabase
 import com.example.quicknote.data.local.NoteDao
+import com.example.quicknote.data.preferences.DictationPreferences
+import com.example.quicknote.data.preferences.SharedPreferencesDictationPreferences
 import com.example.quicknote.data.repository.NoteRepository
 import com.example.quicknote.data.repository.RoomNoteRepository
 import com.example.quicknote.voice.AndroidVoiceTranscriber
@@ -44,4 +46,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindVoiceTranscriber(impl: AndroidVoiceTranscriber): VoiceTranscriber
+
+    @Binds
+    @Singleton
+    abstract fun bindDictationPreferences(
+        impl: SharedPreferencesDictationPreferences
+    ): DictationPreferences
 }

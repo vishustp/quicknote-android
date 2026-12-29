@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,25 +40,32 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +81,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.quicknote.voice.DictationLanguage
 import com.example.quicknote.voice.VoiceError
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,6 +94,7 @@ fun NoteEditorScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var didAutoStartVoice by rememberSaveable { mutableStateOf(false) }
+    var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -184,8 +196,10 @@ fun NoteEditorScreen(
                 isListening = uiState.isListening,
                 partialTranscript = uiState.partialTranscript,
                 rmsDb = uiState.rmsDb,
+                selectedLanguageTag = uiState.dictationLanguageTag,
                 voiceError = uiState.voiceError,
                 isPermissionPermanentlyDenied = uiState.isPermissionPermanentlyDenied,
+                onLanguageClick = { showLanguageSheet = true },
                 onStartClick = ::requestMicAndStart,
                 onStopClick = viewModel::stopDictation,
                 onOpenSettings = { openAppSettings(context) },
@@ -266,6 +280,17 @@ fun NoteEditorScreen(
             }
         }
     }
+
+    if (showLanguageSheet) {
+        LanguagePickerSheet(
+            selectedTag = uiState.dictationLanguageTag,
+            onSelect = { tag ->
+                viewModel.onLanguageSelected(tag)
+                showLanguageSheet = false
+            },
+            onDismiss = { showLanguageSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -273,13 +298,18 @@ private fun DictationBar(
     isListening: Boolean,
     partialTranscript: String,
     rmsDb: Float,
+    selectedLanguageTag: String,
     voiceError: VoiceError?,
     isPermissionPermanentlyDenied: Boolean,
+    onLanguageClick: () -> Unit,
     onStartClick: () -> Unit,
     onStopClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onDismissError: () -> Unit
 ) {
+    val selectedLanguage = remember(selectedLanguageTag) {
+        DictationLanguage.findByTag(selectedLanguageTag)
+    }
     val targetScale = if (isListening) 1f + (rmsDb / 24f).coerceIn(0f, 0.35f) else 1f
     val animatedScale by animateFloatAsState(targetValue = targetScale, label = "micPulse")
 
@@ -371,35 +401,134 @@ private fun DictationBar(
                     )
                 }
 
-                Box(contentAlignment = Alignment.Center) {
-                    if (isListening) {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .scale(animatedScale)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f))
-                        )
-                    }
-                    FilledIconButton(
-                        onClick = if (isListening) onStopClick else onStartClick,
-                        modifier = Modifier.size(48.dp),
-                        colors = if (isListening) {
-                            IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AssistChip(
+                        onClick = onLanguageClick,
+                        label = {
+                            Text(
+                                text = selectedLanguage.shortLabel,
+                                style = MaterialTheme.typography.labelMedium
                             )
-                        } else {
-                            IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Language,
+                                contentDescription = "Dictation language",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowDropDown,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
+                    )
+
+                    Box(contentAlignment = Alignment.Center) {
+                        if (isListening) {
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .scale(animatedScale)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f))
+                            )
+                        }
+                        FilledIconButton(
+                            onClick = if (isListening) onStopClick else onStartClick,
+                            modifier = Modifier.size(48.dp),
+                            colors = if (isListening) {
+                                IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError
+                                )
+                            } else {
+                                IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                                contentDescription = if (isListening) "Stop dictation" else "Start dictation"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LanguagePickerSheet(
+    selectedTag: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp)
+        ) {
+            Text(
+                text = "Dictation language",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+            )
+            LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                items(
+                    items = DictationLanguage.SUPPORTED,
+                    key = { it.tag.ifEmpty { "system_default" } }
+                ) { language ->
+                    val isSelected = language.tag.equals(selectedTag, ignoreCase = true)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(language.tag) }
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
-                            contentDescription = if (isListening) "Stop dictation" else "Start dictation"
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = language.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                            if (language.tag.isNotEmpty()) {
+                                Text(
+                                    text = language.tag,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Selected",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }
