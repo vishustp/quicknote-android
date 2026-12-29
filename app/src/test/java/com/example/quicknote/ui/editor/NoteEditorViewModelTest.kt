@@ -179,6 +179,32 @@ class NoteEditorViewModelTest {
     }
 
     @Test
+    fun deleteCurrentNoteThenFlushSaveDoesNotRecreateNote() = runTest {
+        val repo = FakeNoteRepository(
+            listOf(NoteEntity(id = 1L, title = "Delete me", body = "Keep gone", updatedAt = 10L))
+        )
+        val voice = FakeVoiceTranscriber()
+        val prefs = FakeDictationPreferences()
+        val viewModel = NoteEditorViewModel(
+            SavedStateHandle(mapOf("noteId" to 1L)),
+            repo,
+            voice,
+            prefs
+        )
+        advanceUntilIdle()
+
+        var deletedCallbackRan = false
+        viewModel.deleteCurrentNote { deletedCallbackRan = true }
+        advanceUntilIdle()
+        // Simulate Lifecycle.Event.ON_STOP firing as the editor pops back
+        viewModel.flushSave()
+        advanceUntilIdle()
+
+        assertTrue(deletedCallbackRan)
+        assertTrue(repo.observeNotes("").first().isEmpty())
+    }
+
+    @Test
     fun buildShareTextFormatsTitleAndBody() = runTest {
         val repo = FakeNoteRepository()
         val voice = FakeVoiceTranscriber()

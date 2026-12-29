@@ -38,6 +38,7 @@ class NoteEditorViewModel @Inject constructor(
     private var createdAt: Long = System.currentTimeMillis()
     private var saveJob: Job? = null
     private var hasUnsavedChanges = false
+    private var isDeleted = false
 
     private val _uiState = MutableStateFlow(
         NoteEditorUiState(
@@ -272,6 +273,7 @@ class NoteEditorViewModel @Inject constructor(
     }
 
     private fun scheduleDebouncedSave() {
+        if (isDeleted) return
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(SAVE_DEBOUNCE_MS)
@@ -281,7 +283,7 @@ class NoteEditorViewModel @Inject constructor(
 
     fun flushSave(onComplete: (() -> Unit)? = null) {
         saveJob?.cancel()
-        if (!hasUnsavedChanges && _uiState.value.noteId != 0L) {
+        if (isDeleted || (!hasUnsavedChanges && _uiState.value.noteId != 0L)) {
             onComplete?.invoke()
             return
         }
@@ -294,6 +296,7 @@ class NoteEditorViewModel @Inject constructor(
     }
 
     private suspend fun persistNow() {
+        if (isDeleted) return
         val current = _uiState.value
         val isEmpty = current.title.isBlank() && current.bodyField.text.isBlank()
         if (isEmpty) {
@@ -327,6 +330,7 @@ class NoteEditorViewModel @Inject constructor(
     }
 
     fun deleteCurrentNote(onDeleted: () -> Unit) {
+        isDeleted = true
         saveJob?.cancel()
         stopDictation()
         val id = _uiState.value.noteId
@@ -336,7 +340,9 @@ class NoteEditorViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            repository.deleteById(id)
+            withContext(NonCancellable) {
+                repository.deleteById(id)
+            }
             _uiState.update { it.copy(noteId = 0L) }
             onDeleted()
         }
