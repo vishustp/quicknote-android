@@ -1,0 +1,20 @@
+package com.example.quicknote.ui.editor
+
+import androidx.compose.ui.text.input.TextFieldValue
+import com.example.quicknote.data.local.InputMode
+import com.example.quicknote.voice.VoiceError
+
+data class NoteEditorUiState(
+    val noteId: Long = 0L,
+    val title: String = "",
+    val bodyField: TextFieldValue = TextFieldValue(""),
+    val isPinned: Boolean = false,
+    val lastInputMode: InputMode = InputMode.TYPED,
+    val isListening: Boolean = false,
+    val partialTranscript: String = "",
+    val rmsDb: Float = 0f,
+    val voiceError: VoiceError? = null,
+    val isPermissionPermanentlyDenied: Boolean = false,
+    val isOnDeviceAvailable: Boolean = true,
+    val isLoaded: Boolean = false
+)

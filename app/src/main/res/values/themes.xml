@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.QuickNote" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
