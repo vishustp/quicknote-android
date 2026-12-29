@@ -126,8 +126,7 @@ fun NoteEditorScreen(
 
     val navigateBack: () -> Unit = {
         viewModel.stopDictation()
-        viewModel.flushSave()
-        onNavigateBack()
+        viewModel.flushSave(onComplete = onNavigateBack)
     }
 
     BackHandler(onBack = navigateBack)

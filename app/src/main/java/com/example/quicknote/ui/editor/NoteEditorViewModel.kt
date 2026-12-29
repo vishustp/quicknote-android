@@ -14,12 +14,14 @@ import com.example.quicknote.voice.VoiceState
 import com.example.quicknote.voice.VoiceTranscriber
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -99,10 +101,6 @@ class NoteEditorViewModel @Inject constructor(
                         }
                     }
 
-                    is VoiceState.FinalResult -> {
-                        commitTranscript(voiceState.text)
-                    }
-
                     is VoiceState.Error -> {
                         _uiState.update {
                             it.copy(
@@ -114,6 +112,11 @@ class NoteEditorViewModel @Inject constructor(
                         }
                     }
                 }
+            }
+        }
+        viewModelScope.launch {
+            voiceTranscriber.finalResults.collect { transcript ->
+                commitTranscript(transcript)
             }
         }
     }
@@ -251,11 +254,17 @@ class NoteEditorViewModel @Inject constructor(
         }
     }
 
-    fun flushSave() {
+    fun flushSave(onComplete: (() -> Unit)? = null) {
         saveJob?.cancel()
-        if (!hasUnsavedChanges && _uiState.value.noteId != 0L) return
+        if (!hasUnsavedChanges && _uiState.value.noteId != 0L) {
+            onComplete?.invoke()
+            return
+        }
         viewModelScope.launch {
-            persistNow()
+            withContext(NonCancellable) {
+                persistNow()
+            }
+            onComplete?.invoke()
         }
     }
 

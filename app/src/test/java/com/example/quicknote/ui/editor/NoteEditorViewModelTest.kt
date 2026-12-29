@@ -102,7 +102,7 @@ class NoteEditorViewModelTest {
 
         viewModel.onBodyChange(TextFieldValue("Hello world", selection = TextRange(5)))
         viewModel.startDictation()
-        voice.emit(VoiceState.FinalResult("there"))
+        voice.emitFinalResult("there")
         advanceUntilIdle()
 
         assertEquals("Hello there world", viewModel.uiState.value.bodyField.text)
@@ -119,11 +119,31 @@ class NoteEditorViewModelTest {
 
         viewModel.startDictation()
         viewModel.stopDictation()
-        voice.emit(VoiceState.FinalResult("late phrase"))
+        voice.emitFinalResult("late phrase")
         advanceUntilIdle()
 
         assertFalse(viewModel.uiState.value.isListening)
         assertEquals(1, voice.startCalls)
+    }
+
+    @Test
+    fun flushSaveInvokesOnCompleteAfterPersist() = runTest {
+        val repo = FakeNoteRepository()
+        val voice = FakeVoiceTranscriber()
+        val viewModel = NoteEditorViewModel(SavedStateHandle(), repo, voice)
+        advanceUntilIdle()
+
+        var callbackRan = false
+        var savedCountAtCallback = 0
+        viewModel.onTitleChange("Saved on exit")
+        viewModel.flushSave {
+            callbackRan = true
+        }
+        advanceUntilIdle()
+
+        savedCountAtCallback = repo.observeNotes("").first().size
+        assertTrue(callbackRan)
+        assertEquals(1, savedCountAtCallback)
     }
 
     @Test

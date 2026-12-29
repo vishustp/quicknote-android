@@ -6,6 +6,5 @@ sealed interface VoiceState {
         val partialText: String = "",
         val rmsDb: Float = 0f
     ) : VoiceState
-    data class FinalResult(val text: String) : VoiceState
     data class Error(val error: VoiceError) : VoiceState
 }

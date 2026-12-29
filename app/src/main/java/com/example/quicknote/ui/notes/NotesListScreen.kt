@@ -247,6 +247,12 @@ private fun SwipeableNoteCard(
         }
     )
 
+    LaunchedEffect(note.id) {
+        if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
+            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+        }
+    }
+
     SwipeToDismissBox(
         state = dismissState,
         enableDismissFromStartToEnd = false,

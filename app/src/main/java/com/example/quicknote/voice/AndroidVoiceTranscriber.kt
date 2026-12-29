@@ -10,8 +10,11 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 import javax.inject.Inject
@@ -25,6 +28,12 @@ class AndroidVoiceTranscriber @Inject constructor(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val _state = MutableStateFlow<VoiceState>(VoiceState.Idle)
     override val state: StateFlow<VoiceState> = _state.asStateFlow()
+
+    private val _finalResults = MutableSharedFlow<String>(
+        replay = 0,
+        extraBufferCapacity = 16
+    )
+    override val finalResults: Flow<String> = _finalResults.asSharedFlow()
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var keepListening = false
@@ -157,7 +166,7 @@ class AndroidVoiceTranscriber @Inject constructor(
             val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             val transcript = matches?.firstOrNull()?.trim().orEmpty()
             if (transcript.isNotEmpty()) {
-                _state.value = VoiceState.FinalResult(transcript)
+                _finalResults.tryEmit(transcript)
             }
             if (keepListening) {
                 mainHandler.postDelayed({ startSessionInternal() }, 100L)
