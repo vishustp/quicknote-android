@@ -1,5 +1,7 @@
 package com.example.quicknote.ui.notes
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,12 +60,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.quicknote.data.local.InputMode
 import com.example.quicknote.data.local.NoteEntity
+import com.example.quicknote.update.AppUpdateInfo
 import java.text.DateFormat
 import java.util.Date
 
@@ -75,6 +79,7 @@ fun NotesListScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
     var showAiSettingsDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.undoAvailable) {
@@ -239,6 +244,50 @@ fun NotesListScreen(
             onDismiss = { showAiSettingsDialog = false }
         )
     }
+
+    uiState.availableUpdate?.let { update ->
+        UpdateAvailableDialog(
+            update = update,
+            onDownload = {
+                val targetUrl = update.apkUrl ?: update.releaseUrl
+                if (targetUrl.isNotBlank()) {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                }
+                viewModel.onDismissUpdateDialog()
+            },
+            onDismiss = viewModel::onDismissUpdateDialog
+        )
+    }
+}
+
+@Composable
+private fun UpdateAvailableDialog(
+    update: AppUpdateInfo,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Update available (v${update.versionName})") },
+        text = {
+            Text(
+                text = update.notes.ifBlank {
+                    "A newer version of QuickNote is ready to download."
+                },
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onDownload) {
+                Text("Download update")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Later")
+            }
+        }
+    )
 }
 
 @Composable

@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.quicknote.data.local.NoteEntity
 import com.example.quicknote.data.preferences.AiPreferences
 import com.example.quicknote.data.repository.NoteRepository
+import com.example.quicknote.update.AppUpdateChecker
+import com.example.quicknote.update.AppUpdateInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,25 +22,35 @@ import javax.inject.Inject
 @HiltViewModel
 class NotesListViewModel @Inject constructor(
     private val repository: NoteRepository,
-    private val aiPreferences: AiPreferences
+    private val aiPreferences: AiPreferences,
+    private val updateChecker: AppUpdateChecker
 ) : ViewModel() {
 
     private val queryFlow = MutableStateFlow("")
     private val undoAvailableFlow = MutableStateFlow(false)
+    private val availableUpdateFlow = MutableStateFlow<AppUpdateInfo?>(null)
     private var lastDeletedNote: NoteEntity? = null
+
+    init {
+        viewModelScope.launch {
+            availableUpdateFlow.value = updateChecker.checkForUpdate()
+        }
+    }
 
     val uiState: StateFlow<NotesListUiState> = combine(
         queryFlow,
         queryFlow.flatMapLatest { repository.observeNotes(it) },
         undoAvailableFlow,
-        aiPreferences.proxyBaseUrl
-    ) { query, notes, undoAvailable, proxyUrl ->
+        aiPreferences.proxyBaseUrl,
+        availableUpdateFlow
+    ) { query, notes, undoAvailable, proxyUrl, updateInfo ->
         val (pinned, others) = notes.partition { it.isPinned }
         NotesListUiState(
             query = query,
             pinnedNotes = pinned,
             otherNotes = others,
             aiProxyBaseUrl = proxyUrl,
+            availableUpdate = updateInfo,
             isLoading = false,
             undoAvailable = undoAvailable
         )
@@ -82,5 +94,9 @@ class NotesListViewModel @Inject constructor(
 
     fun onSaveAiProxyUrl(url: String) {
         aiPreferences.setProxyBaseUrl(url)
+    }
+
+    fun onDismissUpdateDialog() {
+        availableUpdateFlow.value = null
     }
 }

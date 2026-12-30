@@ -13,6 +13,8 @@ import com.example.quicknote.data.preferences.SharedPreferencesAiPreferences
 import com.example.quicknote.data.preferences.SharedPreferencesDictationPreferences
 import com.example.quicknote.data.repository.NoteRepository
 import com.example.quicknote.data.repository.RoomNoteRepository
+import com.example.quicknote.update.AppUpdateChecker
+import com.example.quicknote.update.GitHubAppUpdateChecker
 import com.example.quicknote.voice.AndroidVoiceTranscriber
 import com.example.quicknote.voice.VoiceTranscriber
 import dagger.Binds
@@ -74,4 +76,10 @@ abstract class RepositoryModule {
     abstract fun bindTaskExtractor(
         impl: ProxyTaskExtractor
     ): TaskExtractor
+
+    @Binds
+    @Singleton
+    abstract fun bindAppUpdateChecker(
+        impl: GitHubAppUpdateChecker
+    ): AppUpdateChecker
 }

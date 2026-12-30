@@ -1,6 +1,8 @@
 *.iml
 .gradle
 /local.properties
+.wrangler/
+proxy/.wrangler/
 /.idea
 .DS_Store
 /build
@@ -9,3 +11,5 @@
 .externalNativeBuild
 .cxx
 local.properties
+.wrangler/
+proxy/.wrangler/
