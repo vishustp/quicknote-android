@@ -1,0 +1,6 @@
+name = "quicknote-ai-proxy"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+GEMINI_MODEL = "gemini-2.5-flash"

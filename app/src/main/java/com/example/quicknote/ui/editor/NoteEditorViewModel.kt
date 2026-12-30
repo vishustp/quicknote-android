@@ -5,8 +5,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.quicknote.ai.TaskExtractionResult
+import com.example.quicknote.ai.TaskExtractor
 import com.example.quicknote.data.local.InputMode
 import com.example.quicknote.data.local.NoteEntity
+import com.example.quicknote.data.local.TodoEntity
+import com.example.quicknote.data.preferences.AiPreferences
 import com.example.quicknote.data.preferences.DictationPreferences
 import com.example.quicknote.data.repository.NoteRepository
 import com.example.quicknote.voice.DictationLanguage
@@ -33,12 +37,15 @@ class NoteEditorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: NoteRepository,
     private val voiceTranscriber: VoiceTranscriber,
-    private val dictationPreferences: DictationPreferences
+    private val dictationPreferences: DictationPreferences,
+    private val aiPreferences: AiPreferences,
+    private val taskExtractor: TaskExtractor
 ) : ViewModel() {
 
     private val initialNoteId: Long = savedStateHandle.get<Long>("noteId") ?: 0L
     private var createdAt: Long = System.currentTimeMillis()
     private var saveJob: Job? = null
+    private var todosJob: Job? = null
     private var hasUnsavedChanges = false
     private var isDeleted = false
     private val dbMutex = Mutex()
@@ -66,6 +73,16 @@ class NoteEditorViewModel @Inject constructor(
         }
     }
 
+    private fun observeTodosForNote(noteId: Long) {
+        if (noteId == 0L) return
+        todosJob?.cancel()
+        todosJob = viewModelScope.launch {
+            repository.observeTodosForNote(noteId).collect { todos ->
+                _uiState.update { it.copy(todos = todos) }
+            }
+        }
+    }
+
     private fun loadInitialNote() {
         viewModelScope.launch {
             if (initialNoteId != 0L) {
@@ -85,6 +102,7 @@ class NoteEditorViewModel @Inject constructor(
                             isLoaded = true
                         )
                     }
+                    observeTodosForNote(existing.id)
                     return@launch
                 }
             }
@@ -278,6 +296,109 @@ class NoteEditorViewModel @Inject constructor(
         }
     }
 
+    fun extractTasksFromNote() {
+        val current = _uiState.value
+        val fullText = buildShareText()
+        if (fullText.isBlank()) {
+            _uiState.update { it.copy(taskMessage = "Write or dictate a note first.") }
+            return
+        }
+        if (current.isExtractingTasks) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isExtractingTasks = true, taskMessage = null) }
+            persistNow()
+            val noteId = _uiState.value.noteId
+            if (noteId == 0L) {
+                _uiState.update { it.copy(isExtractingTasks = false) }
+                return@launch
+            }
+            observeTodosForNote(noteId)
+
+            when (val result = taskExtractor.extractTasks(fullText, aiPreferences.proxyBaseUrl.value)) {
+                is TaskExtractionResult.Success -> {
+                    if (result.tasks.isEmpty()) {
+                        _uiState.update {
+                            it.copy(
+                                isExtractingTasks = false,
+                                taskMessage = "No tasks found in this note."
+                            )
+                        }
+                    } else {
+                        val existingTexts = _uiState.value.todos
+                            .map { it.text.trim().lowercase() }
+                            .toSet()
+                        val newEntities = result.tasks
+                            .filter { it.text.trim().lowercase() !in existingTexts }
+                            .map { extracted ->
+                                TodoEntity(
+                                    noteId = noteId,
+                                    text = extracted.text,
+                                    dueHint = extracted.dueHint
+                                )
+                            }
+                        if (newEntities.isNotEmpty()) {
+                            repository.upsertTodos(newEntities)
+                        }
+                        val message = if (newEntities.isEmpty()) {
+                            "Those tasks are already in your checklist."
+                        } else {
+                            "Added ${newEntities.size} task(s)."
+                        }
+                        _uiState.update {
+                            it.copy(
+                                isExtractingTasks = false,
+                                taskMessage = message
+                            )
+                        }
+                    }
+                }
+
+                is TaskExtractionResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isExtractingTasks = false,
+                            taskMessage = result.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun onToggleTodo(todo: TodoEntity) {
+        viewModelScope.launch {
+            repository.setTodoDone(todo.id, !todo.isDone)
+        }
+    }
+
+    fun onDeleteTodo(todo: TodoEntity) {
+        viewModelScope.launch {
+            repository.deleteTodoById(todo.id)
+        }
+    }
+
+    fun onAddManualTodo(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            if (_uiState.value.noteId == 0L) {
+                persistNow()
+            }
+            val noteId = _uiState.value.noteId
+            if (noteId == 0L) {
+                _uiState.update { it.copy(taskMessage = "Add some note text before adding a task.") }
+                return@launch
+            }
+            observeTodosForNote(noteId)
+            repository.upsertTodo(TodoEntity(noteId = noteId, text = trimmed))
+        }
+    }
+
+    fun dismissTaskMessage() {
+        _uiState.update { it.copy(taskMessage = null) }
+    }
+
     private fun scheduleDebouncedSave() {
         if (isDeleted) return
         saveJob?.cancel()
@@ -333,6 +454,7 @@ class NoteEditorViewModel @Inject constructor(
             hasUnsavedChanges = false
             if (persistedId != current.noteId) {
                 _uiState.update { it.copy(noteId = persistedId) }
+                observeTodosForNote(persistedId)
             }
         }
     }

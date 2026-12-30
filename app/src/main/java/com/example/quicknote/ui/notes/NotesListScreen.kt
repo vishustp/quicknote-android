@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,12 +46,15 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +75,7 @@ fun NotesListScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showAiSettingsDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.undoAvailable) {
         if (uiState.undoAvailable) {
@@ -93,6 +99,14 @@ fun NotesListScreen(
                         text = "QuickNote",
                         fontWeight = FontWeight.SemiBold
                     )
+                },
+                actions = {
+                    IconButton(onClick = { showAiSettingsDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "AI Settings"
+                        )
+                    }
                 }
             )
         },
@@ -214,6 +228,57 @@ fun NotesListScreen(
             }
         }
     }
+
+    if (showAiSettingsDialog) {
+        AiSettingsDialog(
+            initialUrl = uiState.aiProxyBaseUrl,
+            onSave = { url ->
+                viewModel.onSaveAiProxyUrl(url)
+                showAiSettingsDialog = false
+            },
+            onDismiss = { showAiSettingsDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun AiSettingsDialog(
+    initialUrl: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var draftUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("AI Task Extraction") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Enter your Cloudflare Worker proxy URL to extract multilingual to-do items using Gemini (keeps your API key off the phone).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = draftUrl,
+                    onValueChange = { draftUrl = it },
+                    label = { Text("Proxy base URL") },
+                    placeholder = { Text("https://quicknote-ai-proxy.xxx.workers.dev") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(draftUrl) }) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable

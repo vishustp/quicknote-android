@@ -9,3 +9,4 @@ sealed interface VoiceState {
     ) : VoiceState
     data class Error(val error: VoiceError) : VoiceState
 }
+

@@ -6,6 +6,7 @@ data class NotesListUiState(
     val query: String = "",
     val pinnedNotes: List<NoteEntity> = emptyList(),
     val otherNotes: List<NoteEntity> = emptyList(),
+    val aiProxyBaseUrl: String = "",
     val isLoading: Boolean = true,
     val undoAvailable: Boolean = false
 )

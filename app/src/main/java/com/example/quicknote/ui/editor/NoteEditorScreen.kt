@@ -40,7 +40,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Language
@@ -48,13 +50,17 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,12 +81,14 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.quicknote.data.local.TodoEntity
 import com.example.quicknote.voice.DictationLanguage
 import com.example.quicknote.voice.VoiceError
 
@@ -258,7 +266,7 @@ fun NoteEditorScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 360.dp)
+                    .heightIn(min = 240.dp)
             ) {
                 if (uiState.bodyField.text.isEmpty()) {
                     Text(
@@ -276,9 +284,25 @@ fun NoteEditorScreen(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 360.dp)
+                        .heightIn(min = 240.dp)
                 )
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            HorizontalDivider()
+            Spacer(modifier = Modifier.height(12.dp))
+
+            TodoSection(
+                todos = uiState.todos,
+                isExtracting = uiState.isExtractingTasks,
+                taskMessage = uiState.taskMessage,
+                onExtractClick = viewModel::extractTasksFromNote,
+                onToggleTodo = viewModel::onToggleTodo,
+                onDeleteTodo = viewModel::onDeleteTodo,
+                onAddManualTodo = viewModel::onAddManualTodo,
+                onDismissMessage = viewModel::dismissTaskMessage
+            )
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 
@@ -291,6 +315,155 @@ fun NoteEditorScreen(
             },
             onDismiss = { showLanguageSheet = false }
         )
+    }
+}
+
+@Composable
+private fun TodoSection(
+    todos: List<TodoEntity>,
+    isExtracting: Boolean,
+    taskMessage: String?,
+    onExtractClick: () -> Unit,
+    onToggleTodo: (TodoEntity) -> Unit,
+    onDeleteTodo: (TodoEntity) -> Unit,
+    onAddManualTodo: (String) -> Unit,
+    onDismissMessage: () -> Unit
+) {
+    var manualTaskText by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (todos.isEmpty()) "To-Do List" else "To-Do List (${todos.count { it.isDone }}/${todos.size})",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            AssistChip(
+                onClick = onExtractClick,
+                enabled = !isExtracting,
+                label = { Text(if (isExtracting) "Scanning…" else "Find tasks") },
+                leadingIcon = {
+                    if (isExtracting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            )
+        }
+
+        if (taskMessage != null) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = taskMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onDismissMessage,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Dismiss",
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        todos.forEach { todo ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = todo.isDone,
+                    onCheckedChange = { onToggleTodo(todo) }
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = todo.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textDecoration = if (todo.isDone) TextDecoration.LineThrough else TextDecoration.None,
+                        color = if (todo.isDone) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                    if (!todo.dueHint.isNullOrBlank()) {
+                        Text(
+                            text = todo.dueHint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                IconButton(onClick = { onDeleteTodo(todo) }) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = "Delete task",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = manualTaskText,
+                onValueChange = { manualTaskText = it },
+                placeholder = { Text("Add a task…") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = {
+                    val text = manualTaskText.trim()
+                    if (text.isNotEmpty()) {
+                        onAddManualTodo(text)
+                        manualTaskText = ""
+                    }
+                },
+                enabled = manualTaskText.isNotBlank()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "Add task"
+                )
+            }
+        }
     }
 }
 

@@ -3,6 +3,7 @@ package com.example.quicknote.ui.notes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.quicknote.data.local.NoteEntity
+import com.example.quicknote.data.preferences.AiPreferences
 import com.example.quicknote.data.repository.NoteRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -18,7 +19,8 @@ import javax.inject.Inject
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class NotesListViewModel @Inject constructor(
-    private val repository: NoteRepository
+    private val repository: NoteRepository,
+    private val aiPreferences: AiPreferences
 ) : ViewModel() {
 
     private val queryFlow = MutableStateFlow("")
@@ -28,13 +30,15 @@ class NotesListViewModel @Inject constructor(
     val uiState: StateFlow<NotesListUiState> = combine(
         queryFlow,
         queryFlow.flatMapLatest { repository.observeNotes(it) },
-        undoAvailableFlow
-    ) { query, notes, undoAvailable ->
+        undoAvailableFlow,
+        aiPreferences.proxyBaseUrl
+    ) { query, notes, undoAvailable, proxyUrl ->
         val (pinned, others) = notes.partition { it.isPinned }
         NotesListUiState(
             query = query,
             pinnedNotes = pinned,
             otherNotes = others,
+            aiProxyBaseUrl = proxyUrl,
             isLoading = false,
             undoAvailable = undoAvailable
         )
@@ -74,5 +78,9 @@ class NotesListViewModel @Inject constructor(
     fun onUndoDismissed() {
         lastDeletedNote = null
         undoAvailableFlow.value = false
+    }
+
+    fun onSaveAiProxyUrl(url: String) {
+        aiPreferences.setProxyBaseUrl(url)
     }
 }
