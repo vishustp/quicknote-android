@@ -18,8 +18,9 @@ class DictationLanguageTest {
     }
 
     @Test
-    fun findByTagFallsBackToSystemDefault() {
-        assertEquals(DictationLanguage.SYSTEM_DEFAULT_TAG, DictationLanguage.findByTag("xx-YY").tag)
+    fun findByTagFallsBackToDefaultIndianEnglish() {
+        assertEquals(DictationLanguage.DEFAULT_TAG, DictationLanguage.findByTag("xx-YY").tag)
+        assertEquals("EN-IN", DictationLanguage.findByTag("en-IN").shortLabel)
         assertEquals("HI", DictationLanguage.findByTag("hi-IN").shortLabel)
         assertEquals("Auto", DictationLanguage.findByTag("").shortLabel)
     }

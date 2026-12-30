@@ -21,7 +21,8 @@ class SharedPreferencesDictationPreferences @Inject constructor(
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val _languageTag = MutableStateFlow(
-        prefs.getString(KEY_LANGUAGE_TAG, DictationLanguage.SYSTEM_DEFAULT_TAG).orEmpty()
+        prefs.getString(KEY_LANGUAGE_TAG, DictationLanguage.DEFAULT_TAG)
+            ?: DictationLanguage.DEFAULT_TAG
     )
     override val languageTag: StateFlow<String> = _languageTag.asStateFlow()
 

@@ -542,10 +542,12 @@ private fun errorMessage(error: VoiceError, permanentlyDenied: Boolean): String 
     } else {
         "Microphone permission is needed for voice-to-text."
     }
-    VoiceError.OFFLINE_UNAVAILABLE -> "Offline speech recognition isn't available on this device."
-    VoiceError.RECOGNIZER_BUSY -> "Speech recognizer is busy. Please try again."
-    VoiceError.AUDIO_ERROR -> "Could not access microphone audio. Please try again."
-    VoiceError.NO_MATCH -> "Didn't catch that. Tap mic to try again."
+    VoiceError.OFFLINE_UNAVAILABLE -> "Offline pack for this language isn't available. Try another language or use your keyboard's mic."
+    VoiceError.RECOGNIZER_BUSY -> "Speech recognizer is busy. Please try again in a moment."
+    VoiceError.AUDIO_ERROR -> "Could not hear microphone clearly. Please try again."
+    VoiceError.NO_MATCH -> "Didn't catch that. Speak clearly and tap mic to try again."
+    VoiceError.CLIENT_ERROR -> "Dictation paused after unclear audio. Tap mic to resume."
+    VoiceError.NETWORK_ERROR -> "Speech service couldn't connect. Check offline pack or internet."
     VoiceError.UNKNOWN -> "Voice recognition failed. Please try again."
 }
 

@@ -37,7 +37,8 @@ class AndroidVoiceTranscriber @Inject constructor(
     private var speechRecognizer: SpeechRecognizer? = null
     private var keepListening = false
     private var latestRmsDb = 0f
-    private var activeLanguageTag: String = DictationLanguage.SYSTEM_DEFAULT_TAG
+    private var activeLanguageTag: String = DictationLanguage.DEFAULT_TAG
+    private var consecutiveTransientErrors = 0
 
     override fun isOnDeviceAvailable(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -50,43 +51,54 @@ class AndroidVoiceTranscriber @Inject constructor(
     override fun startListening(languageTag: String) {
         runOnMain {
             activeLanguageTag = languageTag
+            consecutiveTransientErrors = 0
             keepListening = true
-            startSessionInternal()
+            startSessionInternal(recreateRecognizer = false)
         }
     }
 
     override fun stopListening() {
         runOnMain {
             keepListening = false
+            consecutiveTransientErrors = 0
             mainHandler.removeCallbacksAndMessages(null)
             destroyRecognizerInternal()
             _state.value = VoiceState.Idle
         }
     }
 
-    private fun startSessionInternal() {
+    private fun startSessionInternal(recreateRecognizer: Boolean) {
         if (!keepListening) return
 
-        destroyRecognizerInternal()
+        if (recreateRecognizer) {
+            destroyRecognizerInternal()
+        }
 
-        val recognizer = createRecognizer()
+        val recognizer = speechRecognizer ?: createRecognizer()?.also { created ->
+            created.setRecognitionListener(listener)
+            speechRecognizer = created
+        }
+
         if (recognizer == null) {
             keepListening = false
             _state.value = VoiceState.Error(VoiceError.OFFLINE_UNAVAILABLE)
             return
         }
 
-        speechRecognizer = recognizer
-        recognizer.setRecognitionListener(listener)
         latestRmsDb = 0f
         _state.value = VoiceState.Listening(partialText = "", rmsDb = 0f)
 
         runCatching {
             recognizer.startListening(createRecognizerIntent())
         }.onFailure {
-            keepListening = false
-            destroyRecognizerInternal()
-            _state.value = VoiceState.Error(VoiceError.UNKNOWN)
+            if (consecutiveTransientErrors < MAX_TRANSIENT_RETRIES) {
+                consecutiveTransientErrors++
+                mainHandler.postDelayed({ startSessionInternal(recreateRecognizer = true) }, 450L)
+            } else {
+                keepListening = false
+                destroyRecognizerInternal()
+                _state.value = VoiceState.Error(VoiceError.UNKNOWN)
+            }
         }
     }
 
@@ -104,6 +116,7 @@ class AndroidVoiceTranscriber @Inject constructor(
     }
 
     private fun createRecognizerIntent(): Intent {
+        val resolvedTag = DictationLanguage.resolveTag(activeLanguageTag)
         return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
@@ -111,10 +124,14 @@ class AndroidVoiceTranscriber @Inject constructor(
             )
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, resolvedTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, resolvedTag)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2_500L)
             putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE,
-                DictationLanguage.resolveTag(activeLanguageTag)
+                RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+                1_800L
             )
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1_000L)
         }
     }
 
@@ -157,8 +174,18 @@ class AndroidVoiceTranscriber @Inject constructor(
 
         override fun onError(error: Int) {
             val mapped = mapSpeechErrorCode(error)
-            if (mapped == VoiceError.NO_MATCH && keepListening) {
-                mainHandler.postDelayed({ startSessionInternal() }, 150L)
+            if (keepListening && mapped == VoiceError.NO_MATCH) {
+                // Quiet pause or unclear audio — keep listening softly without interrupting.
+                mainHandler.postDelayed({ startSessionInternal(recreateRecognizer = false) }, 300L)
+                return
+            }
+            if (keepListening && isTransientError(mapped) && consecutiveTransientErrors < MAX_TRANSIENT_RETRIES) {
+                consecutiveTransientErrors++
+                val delayMs = 400L * consecutiveTransientErrors
+                mainHandler.postDelayed(
+                    { startSessionInternal(recreateRecognizer = mapped == VoiceError.CLIENT_ERROR) },
+                    delayMs
+                )
                 return
             }
             keepListening = false
@@ -167,13 +194,14 @@ class AndroidVoiceTranscriber @Inject constructor(
         }
 
         override fun onResults(results: Bundle?) {
+            consecutiveTransientErrors = 0
             val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             val transcript = matches?.firstOrNull()?.trim().orEmpty()
             if (transcript.isNotEmpty()) {
                 _finalResults.tryEmit(transcript)
             }
             if (keepListening) {
-                mainHandler.postDelayed({ startSessionInternal() }, 100L)
+                mainHandler.postDelayed({ startSessionInternal(recreateRecognizer = false) }, 200L)
             } else {
                 destroyRecognizerInternal()
                 _state.value = VoiceState.Idle
@@ -182,11 +210,22 @@ class AndroidVoiceTranscriber @Inject constructor(
 
         override fun onPartialResults(partialResults: Bundle?) {
             if (!keepListening) return
+            consecutiveTransientErrors = 0
             val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             val partial = matches?.firstOrNull()?.trim().orEmpty()
             _state.value = VoiceState.Listening(partialText = partial, rmsDb = latestRmsDb)
         }
 
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
+    }
+
+    private fun isTransientError(error: VoiceError): Boolean = when (error) {
+        VoiceError.RECOGNIZER_BUSY,
+        VoiceError.CLIENT_ERROR -> true
+        else -> false
+    }
+
+    companion object {
+        private const val MAX_TRANSIENT_RETRIES = 3
     }
 }

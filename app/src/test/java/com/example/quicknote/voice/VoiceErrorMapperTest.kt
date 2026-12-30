@@ -55,6 +55,17 @@ class VoiceErrorMapperTest {
     }
 
     @Test
+    fun mapsClientAndNetworkErrors() {
+        assertEquals(VoiceError.CLIENT_ERROR, mapSpeechErrorCode(SpeechRecognizer.ERROR_CLIENT))
+        assertEquals(VoiceError.NETWORK_ERROR, mapSpeechErrorCode(SpeechRecognizer.ERROR_NETWORK))
+        assertEquals(
+            VoiceError.NETWORK_ERROR,
+            mapSpeechErrorCode(SpeechRecognizer.ERROR_NETWORK_TIMEOUT)
+        )
+        assertEquals(VoiceError.NETWORK_ERROR, mapSpeechErrorCode(SpeechRecognizer.ERROR_SERVER))
+    }
+
+    @Test
     fun mapsUnknownErrorCode() {
         assertEquals(VoiceError.UNKNOWN, mapSpeechErrorCode(-1))
     }

@@ -9,11 +9,12 @@ data class DictationLanguage(
 ) {
     companion object {
         const val SYSTEM_DEFAULT_TAG = ""
+        const val DEFAULT_TAG = "en-IN"
 
         val SUPPORTED: List<DictationLanguage> = listOf(
+            DictationLanguage(tag = "en-IN", label = "English (India)", shortLabel = "EN-IN"),
             DictationLanguage(tag = SYSTEM_DEFAULT_TAG, label = "System default", shortLabel = "Auto"),
             DictationLanguage(tag = "en-US", label = "English (US)", shortLabel = "EN-US"),
-            DictationLanguage(tag = "en-IN", label = "English (India)", shortLabel = "EN-IN"),
             DictationLanguage(tag = "en-GB", label = "English (UK)", shortLabel = "EN-GB"),
             DictationLanguage(tag = "hi-IN", label = "Hindi", shortLabel = "HI"),
             DictationLanguage(tag = "bn-IN", label = "Bengali", shortLabel = "BN"),
