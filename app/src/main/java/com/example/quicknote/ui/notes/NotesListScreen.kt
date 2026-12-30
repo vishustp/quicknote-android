@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Add
@@ -276,7 +277,8 @@ private fun SwipeableNoteCard(
         NoteCard(
             note = note,
             onClick = onClick,
-            onTogglePin = onTogglePin
+            onTogglePin = onTogglePin,
+            onDelete = onDelete
         )
     }
 }
@@ -285,7 +287,8 @@ private fun SwipeableNoteCard(
 private fun NoteCard(
     note: NoteEntity,
     onClick: () -> Unit,
-    onTogglePin: () -> Unit
+    onTogglePin: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val displayTitle = remember(note.title, note.body) {
         note.title.trim().ifEmpty {
@@ -341,6 +344,13 @@ private fun NoteCard(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = "Delete note",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

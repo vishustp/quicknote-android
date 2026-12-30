@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
@@ -39,6 +41,7 @@ class NoteEditorViewModel @Inject constructor(
     private var saveJob: Job? = null
     private var hasUnsavedChanges = false
     private var isDeleted = false
+    private val dbMutex = Mutex()
 
     private val _uiState = MutableStateFlow(
         NoteEditorUiState(
@@ -296,36 +299,38 @@ class NoteEditorViewModel @Inject constructor(
     }
 
     private suspend fun persistNow() {
-        if (isDeleted) return
-        val current = _uiState.value
-        val isEmpty = current.title.isBlank() && current.bodyField.text.isBlank()
-        if (isEmpty) {
-            if (current.noteId != 0L) {
-                repository.deleteById(current.noteId)
-                _uiState.update { it.copy(noteId = 0L) }
+        dbMutex.withLock {
+            if (isDeleted) return
+            val current = _uiState.value
+            val isEmpty = current.title.isBlank() && current.bodyField.text.isBlank()
+            if (isEmpty) {
+                if (current.noteId != 0L) {
+                    repository.deleteById(current.noteId)
+                    _uiState.update { it.copy(noteId = 0L) }
+                }
+                hasUnsavedChanges = false
+                return
             }
-            hasUnsavedChanges = false
-            return
-        }
 
-        val now = System.currentTimeMillis()
-        if (current.noteId == 0L) {
-            createdAt = now
-        }
-        val persistedId = repository.upsert(
-            NoteEntity(
-                id = current.noteId,
-                title = current.title,
-                body = current.bodyField.text,
-                isPinned = current.isPinned,
-                createdAt = createdAt,
-                updatedAt = now,
-                lastInputMode = current.lastInputMode
+            val now = System.currentTimeMillis()
+            if (current.noteId == 0L) {
+                createdAt = now
+            }
+            val persistedId = repository.upsert(
+                NoteEntity(
+                    id = current.noteId,
+                    title = current.title,
+                    body = current.bodyField.text,
+                    isPinned = current.isPinned,
+                    createdAt = createdAt,
+                    updatedAt = now,
+                    lastInputMode = current.lastInputMode
+                )
             )
-        )
-        hasUnsavedChanges = false
-        if (persistedId != current.noteId) {
-            _uiState.update { it.copy(noteId = persistedId) }
+            hasUnsavedChanges = false
+            if (persistedId != current.noteId) {
+                _uiState.update { it.copy(noteId = persistedId) }
+            }
         }
     }
 
@@ -333,17 +338,17 @@ class NoteEditorViewModel @Inject constructor(
         isDeleted = true
         saveJob?.cancel()
         stopDictation()
-        val id = _uiState.value.noteId
         hasUnsavedChanges = false
-        if (id == 0L) {
-            onDeleted()
-            return
-        }
         viewModelScope.launch {
             withContext(NonCancellable) {
-                repository.deleteById(id)
+                dbMutex.withLock {
+                    val id = _uiState.value.noteId
+                    if (id != 0L) {
+                        repository.deleteById(id)
+                        _uiState.update { it.copy(noteId = 0L) }
+                    }
+                }
             }
-            _uiState.update { it.copy(noteId = 0L) }
             onDeleted()
         }
     }
