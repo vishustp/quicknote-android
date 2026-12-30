@@ -194,6 +194,7 @@ fun NoteEditorScreen(
         bottomBar = {
             DictationBar(
                 isListening = uiState.isListening,
+                isUsingOnlineFallback = uiState.isUsingOnlineFallback,
                 partialTranscript = uiState.partialTranscript,
                 rmsDb = uiState.rmsDb,
                 selectedLanguageTag = uiState.dictationLanguageTag,
@@ -296,6 +297,7 @@ fun NoteEditorScreen(
 @Composable
 private fun DictationBar(
     isListening: Boolean,
+    isUsingOnlineFallback: Boolean,
     partialTranscript: String,
     rmsDb: Float,
     selectedLanguageTag: String,
@@ -391,7 +393,11 @@ private fun DictationBar(
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(
-                        text = if (isListening) "Listening…" else "Tap mic to dictate",
+                        text = when {
+                            isListening && isUsingOnlineFallback -> "Listening (online)…"
+                            isListening -> "Listening…"
+                            else -> "Tap mic to dictate"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (isListening) {
                             MaterialTheme.colorScheme.onSurface

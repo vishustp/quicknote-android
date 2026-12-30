@@ -18,6 +18,7 @@ data class DictationLanguage(
             DictationLanguage(tag = "en-GB", label = "English (UK)", shortLabel = "EN-GB"),
             DictationLanguage(tag = "hi-IN", label = "Hindi", shortLabel = "HI"),
             DictationLanguage(tag = "bn-IN", label = "Bengali", shortLabel = "BN"),
+            DictationLanguage(tag = "or-IN", label = "Odia (Oria)", shortLabel = "OR"),
             DictationLanguage(tag = "ta-IN", label = "Tamil", shortLabel = "TA"),
             DictationLanguage(tag = "te-IN", label = "Telugu", shortLabel = "TE"),
             DictationLanguage(tag = "mr-IN", label = "Marathi", shortLabel = "MR"),

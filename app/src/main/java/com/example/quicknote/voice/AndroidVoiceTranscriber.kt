@@ -39,6 +39,7 @@ class AndroidVoiceTranscriber @Inject constructor(
     private var latestRmsDb = 0f
     private var activeLanguageTag: String = DictationLanguage.DEFAULT_TAG
     private var consecutiveTransientErrors = 0
+    private var usingOnlineFallback = false
 
     override fun isOnDeviceAvailable(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -52,6 +53,7 @@ class AndroidVoiceTranscriber @Inject constructor(
         runOnMain {
             activeLanguageTag = languageTag
             consecutiveTransientErrors = 0
+            usingOnlineFallback = false
             keepListening = true
             startSessionInternal(recreateRecognizer = false)
         }
@@ -61,6 +63,7 @@ class AndroidVoiceTranscriber @Inject constructor(
         runOnMain {
             keepListening = false
             consecutiveTransientErrors = 0
+            usingOnlineFallback = false
             mainHandler.removeCallbacksAndMessages(null)
             destroyRecognizerInternal()
             _state.value = VoiceState.Idle
@@ -80,18 +83,30 @@ class AndroidVoiceTranscriber @Inject constructor(
         }
 
         if (recognizer == null) {
+            if (!usingOnlineFallback && SpeechRecognizer.isRecognitionAvailable(context)) {
+                usingOnlineFallback = true
+                startSessionInternal(recreateRecognizer = true)
+                return
+            }
             keepListening = false
             _state.value = VoiceState.Error(VoiceError.OFFLINE_UNAVAILABLE)
             return
         }
 
         latestRmsDb = 0f
-        _state.value = VoiceState.Listening(partialText = "", rmsDb = 0f)
+        _state.value = VoiceState.Listening(
+            partialText = "",
+            rmsDb = 0f,
+            isOnlineFallback = usingOnlineFallback
+        )
 
         runCatching {
             recognizer.startListening(createRecognizerIntent())
         }.onFailure {
-            if (consecutiveTransientErrors < MAX_TRANSIENT_RETRIES) {
+            if (!usingOnlineFallback && SpeechRecognizer.isRecognitionAvailable(context)) {
+                usingOnlineFallback = true
+                mainHandler.postDelayed({ startSessionInternal(recreateRecognizer = true) }, 150L)
+            } else if (consecutiveTransientErrors < MAX_TRANSIENT_RETRIES) {
                 consecutiveTransientErrors++
                 mainHandler.postDelayed({ startSessionInternal(recreateRecognizer = true) }, 450L)
             } else {
@@ -103,12 +118,14 @@ class AndroidVoiceTranscriber @Inject constructor(
     }
 
     private fun createRecognizer(): SpeechRecognizer? {
-        return when {
+        val tryOnDevice = !usingOnlineFallback &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                SpeechRecognizer.isOnDeviceRecognitionAvailable(context) -> {
-                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-            }
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+
+        return when {
+            tryOnDevice -> SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
             SpeechRecognizer.isRecognitionAvailable(context) -> {
+                usingOnlineFallback = true
                 SpeechRecognizer.createSpeechRecognizer(context)
             }
             else -> null
@@ -123,7 +140,7 @@ class AndroidVoiceTranscriber @Inject constructor(
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, !usingOnlineFallback)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, resolvedTag)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, resolvedTag)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2_500L)
@@ -154,7 +171,11 @@ class AndroidVoiceTranscriber @Inject constructor(
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
             if (keepListening) {
-                _state.value = VoiceState.Listening(partialText = "", rmsDb = latestRmsDb)
+                _state.value = VoiceState.Listening(
+                    partialText = "",
+                    rmsDb = latestRmsDb,
+                    isOnlineFallback = usingOnlineFallback
+                )
             }
         }
 
@@ -174,11 +195,24 @@ class AndroidVoiceTranscriber @Inject constructor(
 
         override fun onError(error: Int) {
             val mapped = mapSpeechErrorCode(error)
+
+            // If offline/on-device pack is unavailable, switch seamlessly to online recognition.
+            if (keepListening &&
+                !usingOnlineFallback &&
+                mapped == VoiceError.OFFLINE_UNAVAILABLE &&
+                SpeechRecognizer.isRecognitionAvailable(context)
+            ) {
+                usingOnlineFallback = true
+                consecutiveTransientErrors = 0
+                mainHandler.postDelayed({ startSessionInternal(recreateRecognizer = true) }, 150L)
+                return
+            }
+
             if (keepListening && mapped == VoiceError.NO_MATCH) {
-                // Quiet pause or unclear audio — keep listening softly without interrupting.
                 mainHandler.postDelayed({ startSessionInternal(recreateRecognizer = false) }, 300L)
                 return
             }
+
             if (keepListening && isTransientError(mapped) && consecutiveTransientErrors < MAX_TRANSIENT_RETRIES) {
                 consecutiveTransientErrors++
                 val delayMs = 400L * consecutiveTransientErrors
@@ -188,6 +222,7 @@ class AndroidVoiceTranscriber @Inject constructor(
                 )
                 return
             }
+
             keepListening = false
             destroyRecognizerInternal()
             _state.value = VoiceState.Error(mapped)
@@ -213,7 +248,11 @@ class AndroidVoiceTranscriber @Inject constructor(
             consecutiveTransientErrors = 0
             val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             val partial = matches?.firstOrNull()?.trim().orEmpty()
-            _state.value = VoiceState.Listening(partialText = partial, rmsDb = latestRmsDb)
+            _state.value = VoiceState.Listening(
+                partialText = partial,
+                rmsDb = latestRmsDb,
+                isOnlineFallback = usingOnlineFallback
+            )
         }
 
         override fun onEvent(eventType: Int, params: Bundle?) = Unit

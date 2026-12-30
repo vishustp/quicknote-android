@@ -100,6 +100,7 @@ class NoteEditorViewModel @Inject constructor(
                         _uiState.update {
                             it.copy(
                                 isListening = false,
+                                isUsingOnlineFallback = false,
                                 partialTranscript = "",
                                 rmsDb = 0f
                             )
@@ -110,6 +111,7 @@ class NoteEditorViewModel @Inject constructor(
                         _uiState.update {
                             it.copy(
                                 isListening = true,
+                                isUsingOnlineFallback = voiceState.isOnlineFallback,
                                 partialTranscript = voiceState.partialText,
                                 rmsDb = voiceState.rmsDb,
                                 voiceError = null,
@@ -122,6 +124,7 @@ class NoteEditorViewModel @Inject constructor(
                         _uiState.update {
                             it.copy(
                                 isListening = false,
+                                isUsingOnlineFallback = false,
                                 partialTranscript = "",
                                 rmsDb = 0f,
                                 voiceError = voiceState.error

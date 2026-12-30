@@ -12,6 +12,7 @@ data class NoteEditorUiState(
     val isPinned: Boolean = false,
     val lastInputMode: InputMode = InputMode.TYPED,
     val isListening: Boolean = false,
+    val isUsingOnlineFallback: Boolean = false,
     val partialTranscript: String = "",
     val rmsDb: Float = 0f,
     val voiceError: VoiceError? = null,
