@@ -8,7 +8,7 @@
  */
 
 const MAX_TEXT_LENGTH = 10000;
-const DEFAULT_MODEL = "gemini-2.5-flash";
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
